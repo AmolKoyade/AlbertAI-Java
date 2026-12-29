@@ -155,10 +155,10 @@ async function uploadFile(file) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Upload failed');
     showUpload(data);
-    setStatus('');
+    setStatus('📎 Attached: ' + (data.name || 'file') + ' — ready for questions');
     return data;
   } catch (e) {
-    setStatus('');
+    setStatus('Upload failed: ' + (e.message || 'unknown error'));
     alert(e.message || 'Upload failed');
     return null;
   } finally {
@@ -169,6 +169,7 @@ async function uploadFile(file) {
 async function removeUpload() {
   await fetch('/api/remove-upload', { method: 'POST' });
   showUpload(null);
+  setStatus('File removed');
 }
 
 async function newChat() {
