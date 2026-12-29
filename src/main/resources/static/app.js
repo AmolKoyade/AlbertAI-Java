@@ -1,0 +1,311 @@
+const messagesEl = document.getElementById('messages');
+const emptyState = document.getElementById('emptyState');
+const promptInput = document.getElementById('promptInput');
+const sendBtn = document.getElementById('sendBtn');
+const fileInput = document.getElementById('fileInput');
+const fileChip = document.getElementById('fileChip');
+const fileNameEl = document.getElementById('fileName');
+const fileInfoEl = document.getElementById('fileInfo');
+const removeFileBtn = document.getElementById('removeFileBtn');
+const summarizeBtn = document.getElementById('summarizeBtn');
+const newChatBtn = document.getElementById('newChatBtn');
+const statusLine = document.getElementById('statusLine');
+const chatArea = document.getElementById('chatArea');
+
+let currentUpload = null; // {name,size,image,ext}
+let busy = false;
+
+function esc(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function renderMarkdown(text) {
+  if (text == null) return '';
+  let s = esc(text);
+  // fenced code
+  s = s.replace(/```([\s\S]*?)```/g, (_, code) => `<pre><code>${code.trim()}</code></pre>`);
+  // inline code
+  s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+  // bold
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  // italic (simple)
+  s = s.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+  // headings
+  s = s.replace(/^### (.*)$/gm, '<h3>$1</h3>');
+  s = s.replace(/^## (.*)$/gm, '<h2>$1</h2>');
+  s = s.replace(/^# (.*)$/gm, '<h1>$1</h1>');
+  // bullets
+  s = s.replace(/(?:^|\n)- (.*?)(?=\n(?!- )|\n?$)/g, '\n<li>$1</li>');
+  s = s.replace(/(<li>[\s\S]*?<\/li>)/g, (m) => `<ul>${m}</ul>`);
+  s = s.replace(/<\/ul>\s*<ul>/g, '');
+  // paragraphs / line breaks
+  const blocks = s.split(/\n\n+/).map(b => b.trim()).filter(Boolean).map(b => {
+    if (b.startsWith('<pre>') || b.startsWith('<ul>') || b.startsWith('<h1') || b.startsWith('<h2') || b.startsWith('<h3')) return b;
+    return `<p>${b.replace(/\n/g, '<br>')}</p>`;
+  });
+  return blocks.join('');
+}
+
+function scrollToBottom() {
+  requestAnimationFrame(() => { chatArea.scrollTop = chatArea.scrollHeight; window.scrollTo(0, document.body.scrollHeight); });
+}
+
+function setEmptyState() {
+  const hasMsgs = messagesEl.children.length > 0;
+  emptyState.classList.toggle('hidden', hasMsgs);
+}
+
+function addMessage(role, content, opts = {}) {
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+  if (opts.imageBase64) {
+    const img = document.createElement('img');
+    img.className = 'generated';
+    img.src = `data:image/png;base64,${opts.imageBase64}`;
+    img.alt = opts.caption || 'Generated image';
+    div.appendChild(img);
+    if (opts.caption) {
+      const cap = document.createElement('div');
+      cap.className = 'caption';
+      cap.textContent = opts.caption;
+      div.appendChild(cap);
+    }
+    if (content) {
+      const t = document.createElement('div');
+      t.className = 'caption';
+      t.textContent = content;
+      div.appendChild(t);
+    }
+  } else {
+    const md = document.createElement('div');
+    md.className = 'md';
+    md.innerHTML = renderMarkdown(content);
+    div.appendChild(md);
+  }
+  messagesEl.appendChild(div);
+  setEmptyState();
+  scrollToBottom();
+  return div;
+}
+
+function updateAssistantMessage(div, content) {
+  let md = div.querySelector('.md');
+  if (!md) { md = document.createElement('div'); md.className = 'md'; div.appendChild(md); }
+  md.innerHTML = renderMarkdown(content);
+  scrollToBottom();
+}
+
+function setStatus(text) { statusLine.textContent = text || ''; }
+
+function setBusy(v) {
+  busy = v;
+  sendBtn.disabled = v;
+  promptInput.disabled = v;
+  newChatBtn.disabled = v;
+  summarizeBtn.disabled = v;
+  removeFileBtn.disabled = v;
+  fileInput.disabled = v;
+}
+
+function formatSize(bytes) {
+  const kb = Math.round((bytes || 0) / 1024);
+  return kb < 1024 ? `${kb} KB` : `${(kb / 1024).toFixed(1)} MB`;
+}
+
+function showUpload(upload) {
+  currentUpload = upload;
+  if (!upload) {
+    fileChip.classList.add('hidden');
+    summarizeBtn.classList.add('hidden');
+    return;
+  }
+  fileNameEl.textContent = upload.name || 'file';
+  fileInfoEl.textContent = `${upload.ext || 'FILE'} • ${formatSize(upload.size)} • Ready for questions`;
+  fileChip.classList.remove('hidden');
+  summarizeBtn.classList.toggle('hidden', !!upload.image);
+}
+
+async function loadState() {
+  try {
+    const res = await fetch('/api/state');
+    const data = await res.json();
+    messagesEl.innerHTML = '';
+    (data.messages || []).forEach(m => {
+      if (m.kind === 'image' && m.imageBase64) addMessage(m.role, m.content || '', { imageBase64: m.imageBase64, caption: m.caption || '' });
+      else addMessage(m.role, m.content || '');
+    });
+    showUpload(data.upload || null);
+    setEmptyState();
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+async function uploadFile(file) {
+  const fd = new FormData();
+  fd.append('file', file);
+  setStatus('Uploading file...');
+  try {
+    const res = await fetch('/api/upload', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Upload failed');
+    showUpload(data);
+    setStatus('');
+    return data;
+  } catch (e) {
+    setStatus('');
+    alert(e.message || 'Upload failed');
+    return null;
+  } finally {
+    fileInput.value = '';
+  }
+}
+
+async function removeUpload() {
+  await fetch('/api/remove-upload', { method: 'POST' });
+  showUpload(null);
+}
+
+async function newChat() {
+  await fetch('/api/new-chat', { method: 'POST' });
+  messagesEl.innerHTML = '';
+  showUpload(null);
+  setStatus('');
+  setEmptyState();
+  promptInput.value = '';
+  autoResize();
+}
+
+function autoResize() {
+  promptInput.style.height = 'auto';
+  promptInput.style.height = Math.min(promptInput.scrollHeight, 180) + 'px';
+}
+
+async function sendChat(prompt, opts = {}) {
+  if (busy) return;
+  const payload = { prompt: prompt || '', summarize: !!opts.summarize };
+  if (opts.uploadName) payload.uploadName = opts.uploadName;
+
+  // For summarize, display is handled by server event? server sends "user" event.
+  // For normal send we also rely on server "user" event.
+  setBusy(true);
+  setStatus('');
+  let assistantDiv = null;
+  let assistantText = '';
+
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+
+    if (!res.ok || !res.body) {
+      const err = await res.text();
+      addMessage('assistant', 'Sorry, I ran into an issue. Please try again.');
+      setStatus(err || 'Request failed');
+      return;
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split(/\r?\n\r?\n/);
+      buffer = parts.pop() || '';
+      for (const part of parts) {
+        handleSsePart(part);
+      }
+    }
+    if (buffer.trim()) handleSsePart(buffer);
+
+  } catch (e) {
+    if (!assistantDiv) addMessage('assistant', 'Sorry, I ran into an issue. Please try again.');
+    setStatus(String(e.message || e));
+  } finally {
+    setBusy(false);
+    setStatus('');
+    promptInput.focus();
+  }
+
+  function handleSsePart(part) {
+    const lines = part.split(/\r?\n/);
+    let event = 'message';
+    const dataLines = [];
+    for (const line of lines) {
+      // Spring's SseEmitter writes "data:<value>" with NO space after the colon.
+      // Preserve leading/trailing whitespace: streamed tokens can be just " ".
+      if (line.startsWith('event:')) event = line.slice(6).trim();
+      else if (line.startsWith('data:')) dataLines.push(line.slice(5));
+    }
+    const data = dataLines.join('\n');
+    if (event === 'user') {
+      addMessage('user', data);
+    } else if (event === 'status') {
+      setStatus(data);
+    } else if (event === 'delta') {
+      if (!assistantDiv) { assistantDiv = addMessage('assistant', ''); assistantText = ''; }
+      assistantText += data;
+      updateAssistantMessage(assistantDiv, assistantText);
+    } else if (event === 'image') {
+      try {
+        const obj = JSON.parse(data);
+        addMessage('assistant', obj.content || '', { imageBase64: obj.imageBase64, caption: obj.caption || '' });
+      } catch {
+        addMessage('assistant', data);
+      }
+    } else if (event === 'error') {
+      if (!assistantDiv) {
+        addMessage('assistant', data || 'Sorry, I ran into an issue. Please try again.');
+      } else if (!assistantText) {
+        updateAssistantMessage(assistantDiv, data || 'Sorry, I ran into an issue. Please try again.');
+      }
+      setStatus('');
+    } else if (event === 'upload_cleared') {
+      showUpload(null);
+    } else if (event === 'done') {
+      // no-op
+    }
+  }
+}
+
+fileInput.addEventListener('change', async (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (file) await uploadFile(file);
+});
+
+removeFileBtn.addEventListener('click', async () => { await removeUpload(); });
+newChatBtn.addEventListener('click', async () => { await newChat(); });
+
+summarizeBtn.addEventListener('click', async () => {
+  if (!currentUpload || currentUpload.image) return;
+  await sendChat('', { summarize: true, uploadName: currentUpload.name });
+});
+
+sendBtn.addEventListener('click', async () => {
+  const text = promptInput.value.trim();
+  if (!text && !currentUpload) return;
+  promptInput.value = '';
+  autoResize();
+  await sendChat(text, { uploadName: currentUpload ? currentUpload.name : null });
+});
+
+promptInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendBtn.click();
+  }
+});
+promptInput.addEventListener('input', autoResize);
+
+loadState();
+autoResize();

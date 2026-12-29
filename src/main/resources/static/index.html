@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Albert AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css?v=2" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
+            <rect x="1" y="1" width="5.5" height="5.5" rx="1.2" fill="#4d9fff"/>
+            <rect x="8.5" y="1" width="5.5" height="5.5" rx="1.2" fill="#4d9fff"/>
+            <rect x="1" y="8.5" width="5.5" height="5.5" rx="1.2" fill="#4d9fff"/>
+            <rect x="8.5" y="8.5" width="5.5" height="5.5" rx="1.2" fill="#4d9fff" opacity="0.35"/>
+          </svg>
+        </div>
+        <span class="brand-name">Albert AI</span>
+        <span class="status-dot" title="Ready"></span>
+      </div>
+      <button id="newChatBtn" class="btn">New Chat</button>
+    </header>
+
+    <div id="fileChip" class="file-chip hidden">
+      <div class="file-meta">
+        <div id="fileName" class="file-name"></div>
+        <div id="fileInfo" class="file-info"></div>
+      </div>
+      <div class="file-actions">
+        <button id="summarizeBtn" class="btn btn-small">Summarize</button>
+        <button id="removeFileBtn" class="btn btn-small">Remove file</button>
+      </div>
+    </div>
+
+    <main id="chatArea" class="chat-area">
+      <div id="emptyState" class="empty-state">
+        <div class="empty-logo">
+          <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
+            <rect x="2" y="2" width="9" height="9" rx="2.5" fill="#4d9fff"/>
+            <rect x="15" y="2" width="9" height="9" rx="2.5" fill="#4d9fff"/>
+            <rect x="2" y="15" width="9" height="9" rx="2.5" fill="#4d9fff"/>
+            <rect x="15" y="15" width="9" height="9" rx="2.5" fill="#4d9fff" opacity="0.35"/>
+          </svg>
+        </div>
+        <h1>How can I help you?</h1>
+        <p>Ask anything &bull; Tap the paperclip to attach a document &bull; Generate an image</p>
+        <div class="suggestions">
+          <div class="suggestion">Summarize a document</div>
+          <div class="suggestion">Research a topic</div>
+          <div class="suggestion">Generate an image</div>
+        </div>
+      </div>
+      <div id="messages" class="messages"></div>
+    </main>
+
+    <footer class="composer-wrap">
+      <div id="statusLine" class="status-line"></div>
+      <div class="composer">
+        <label class="attach-btn" title="Attach file">
+          <input id="fileInput" type="file" hidden />
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M21.44 11.05l-8.49 8.49a5 5 0 01-7.07-7.07l8.49-8.49a3.5 3.5 0 014.95 4.95l-8.49 8.49a2 2 0 01-2.83-2.83l7.78-7.78"/>
+          </svg>
+        </label>
+        <textarea id="promptInput" rows="1" placeholder="Ask Albert anything..." aria-label="Ask Albert anything"></textarea>
+        <button id="sendBtn" class="send-btn" title="Send" aria-label="Send">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2">
+            <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>
+          </svg>
+        </button>
+      </div>
+      <div class="composer-hint">PDF, DOCX, CSV, XML, JSON, TXT, MD, JPG, PNG, WEBP &bull; max 20 MB</div>
+    </footer>
+  </div>
+  <script src="/app.js?v=2"></script>
+</body>
+</html>
