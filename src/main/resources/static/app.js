@@ -13,9 +13,28 @@ const logoutBtn = document.getElementById('logoutBtn');
 const userBadge = document.getElementById('userBadge');
 const statusLine = document.getElementById('statusLine');
 const chatArea = document.getElementById('chatArea');
+const micBtn = document.getElementById('micBtn');
+const sidebar = document.getElementById('sidebar');
+const sidebarBackdrop = document.getElementById('sidebarBackdrop');
+const menuBtn = document.getElementById('menuBtn');
+const closeSidebarBtn = document.getElementById('closeSidebarBtn');
+const sideNewChatBtn = document.getElementById('sideNewChatBtn');
+const sideLogoutBtn = document.getElementById('sideLogoutBtn');
+const chatList = document.getElementById('chatList');
+const chatSearch = document.getElementById('chatSearch');
+const settingsBtn = document.getElementById('settingsBtn');
+const settingsModal = document.getElementById('settingsModal');
+const closeSettingsBtn = document.getElementById('closeSettingsBtn');
+const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+const settingAutoSend = document.getElementById('settingAutoSend');
+const settingTts = document.getElementById('settingTts');
+const profileName = document.getElementById('profileName');
+const avatar = document.getElementById('avatar');
 
 let currentUpload = null; // {name,size,image,ext}
 let busy = false;
+let currentConvId = null;
+let conversations = [];
 
 function esc(s) {
   return String(s ?? '')
@@ -244,9 +263,11 @@ function setBusy(v) {
   sendBtn.disabled = v;
   promptInput.disabled = v;
   newChatBtn.disabled = v;
+  sideNewChatBtn.disabled = v;
   summarizeBtn.disabled = v;
   removeFileBtn.disabled = v;
   fileInput.disabled = v;
+  micBtn.disabled = v;
 }
 
 function formatSize(bytes) {
@@ -267,27 +288,123 @@ function showUpload(upload) {
   summarizeBtn.classList.toggle('hidden', !!upload.image);
 }
 
+function applyState(data) {
+  const username = data.username || '';
+  if (username) {
+    userBadge.textContent = username;
+    userBadge.title = 'Signed in as ' + username;
+    userBadge.classList.remove('hidden');
+    profileName.textContent = username;
+    avatar.textContent = username.slice(0, 1).toUpperCase();
+  }
+  currentConvId = data.currentId || null;
+  if (Array.isArray(data.conversations)) {
+    conversations = data.conversations;
+    renderChatList();
+  }
+  messagesEl.innerHTML = '';
+  (data.messages || []).forEach(m => {
+    if (m.kind === 'image' && m.imageBase64) addMessage(m.role, m.content || '', { imageBase64: m.imageBase64, caption: m.caption || '' });
+    else addMessage(m.role, m.content || '');
+  });
+  showUpload(data.upload || null);
+  setEmptyState();
+}
+
 async function loadState() {
   try {
     const res = await fetch('/api/state', { credentials: 'same-origin' });
     if (res.status === 401) { window.location.replace('/login.html'); return; }
-    const data = await res.json();
-    if (data && data.username) {
-      userBadge.textContent = data.username;
-      userBadge.title = 'Signed in as ' + data.username;
-      userBadge.classList.remove('hidden');
-    }
-    messagesEl.innerHTML = '';
-    (data.messages || []).forEach(m => {
-      if (m.kind === 'image' && m.imageBase64) addMessage(m.role, m.content || '', { imageBase64: m.imageBase64, caption: m.caption || '' });
-      else addMessage(m.role, m.content || '');
-    });
-    showUpload(data.upload || null);
-    setEmptyState();
+    applyState(await res.json());
   } catch (e) {
     console.error(e);
   }
 }
+
+async function refreshConversations() {
+  try {
+    const res = await fetch('/api/conversations', { credentials: 'same-origin' });
+    if (res.status === 401) { window.location.replace('/login.html'); return; }
+    const data = await res.json();
+    conversations = data.conversations || [];
+    renderChatList();
+  } catch (_) {}
+}
+
+function renderChatList() {
+  const q = (chatSearch ? chatSearch.value : '').trim().toLowerCase();
+  const list = q
+    ? conversations.filter(c => ((c.title || '') + ' ' + (c.preview || '')).toLowerCase().includes(q))
+    : conversations;
+  if (!list.length) {
+    chatList.innerHTML = `<div class="chat-empty">${q ? 'No matching chats' : 'No chats yet'}</div>`;
+    return;
+  }
+  chatList.innerHTML = list.map(c => `
+    <div class="chat-item ${c.id === currentConvId ? 'active' : ''}" data-id="${esc(c.id)}">
+      <div class="chat-item-body">
+        <div class="chat-item-title">${esc(c.title || 'New chat')}</div>
+        ${c.preview ? `<div class="chat-item-preview">${esc(c.preview)}</div>` : ''}
+      </div>
+      <button type="button" class="icon-btn chat-del" data-del="${esc(c.id)}" title="Delete chat" aria-label="Delete chat">&times;</button>
+    </div>`).join('');
+}
+
+async function openConversation(id) {
+  if (busy) return;
+  try {
+    const res = await fetch('/api/conversations/' + encodeURIComponent(id), { credentials: 'same-origin' });
+    if (res.status === 401) { window.location.replace('/login.html'); return; }
+    if (!res.ok) return;
+    applyState(await res.json());
+    closeSidebar();
+  } catch (_) {}
+}
+
+async function newChat() {
+  if (busy) return;
+  try {
+    const res = await fetch('/api/conversations', { method: 'POST', credentials: 'same-origin' });
+    if (res.status === 401) { window.location.replace('/login.html'); return; }
+    if (res.ok) applyState(await res.json());
+  } catch (_) {}
+  promptInput.value = '';
+  autoResize();
+  closeSidebar();
+  promptInput.focus();
+}
+
+async function deleteConversation(id) {
+  try {
+    const res = await fetch('/api/conversations/' + encodeURIComponent(id), { method: 'DELETE', credentials: 'same-origin' });
+    if (res.status === 401) { window.location.replace('/login.html'); return; }
+    const data = await res.json();
+    conversations = data.conversations || [];
+    if (id === currentConvId) {
+      const st = await fetch('/api/state', { credentials: 'same-origin' });
+      if (st.ok) applyState(await st.json());
+    } else {
+      renderChatList();
+    }
+  } catch (_) {}
+}
+
+async function clearAllHistory() {
+  if (busy) return;
+  if (!confirm('Delete all chats in this session?')) return;
+  try {
+    const res = await fetch('/api/conversations/clear', { method: 'POST', credentials: 'same-origin' });
+    if (res.status === 401) { window.location.replace('/login.html'); return; }
+    const st = await fetch('/api/state', { credentials: 'same-origin' });
+    if (st.ok) applyState(await st.json());
+  } catch (_) {}
+  closeSettings();
+}
+
+function openSidebar() { sidebar.classList.add('open'); sidebarBackdrop.classList.add('open'); }
+function closeSidebar() { sidebar.classList.remove('open'); sidebarBackdrop.classList.remove('open'); }
+function openSettings() { settingsModal.classList.remove('hidden'); }
+function closeSettings() { settingsModal.classList.add('hidden'); }
 
 async function uploadFile(file) {
   const fd = new FormData();
@@ -388,6 +505,7 @@ async function sendChat(prompt, opts = {}) {
     setBusy(false);
     setStatus('');
     promptInput.focus();
+    refreshConversations();
   }
 
   function handleSsePart(part) {
@@ -426,7 +544,7 @@ async function sendChat(prompt, opts = {}) {
     } else if (event === 'upload_cleared') {
       showUpload(null);
     } else if (event === 'done') {
-      // no-op
+      if (settingTts.checked && assistantText.trim()) speak(assistantText);
     }
   }
 }
@@ -438,7 +556,24 @@ fileInput.addEventListener('change', async (e) => {
 
 removeFileBtn.addEventListener('click', async () => { await removeUpload(); });
 newChatBtn.addEventListener('click', async () => { await newChat(); });
+sideNewChatBtn.addEventListener('click', async () => { await newChat(); });
 logoutBtn.addEventListener('click', async () => { await logout(); });
+sideLogoutBtn.addEventListener('click', async () => { await logout(); });
+menuBtn.addEventListener('click', openSidebar);
+closeSidebarBtn.addEventListener('click', closeSidebar);
+sidebarBackdrop.addEventListener('click', closeSidebar);
+chatSearch.addEventListener('input', renderChatList);
+settingsBtn.addEventListener('click', () => { closeSidebar(); openSettings(); });
+closeSettingsBtn.addEventListener('click', closeSettings);
+settingsModal.addEventListener('click', (e) => { if (e.target === settingsModal) closeSettings(); });
+clearHistoryBtn.addEventListener('click', clearAllHistory);
+
+chatList.addEventListener('click', async (e) => {
+  const del = e.target.closest('[data-del]');
+  if (del) { e.stopPropagation(); await deleteConversation(del.dataset.del); return; }
+  const item = e.target.closest('.chat-item');
+  if (item) await openConversation(item.dataset.id);
+});
 
 summarizeBtn.addEventListener('click', async () => {
   if (!currentUpload || currentUpload.image) return;
@@ -479,6 +614,88 @@ messagesEl.addEventListener('click', async (e) => {
     if (label) label.textContent = 'Copy';
     btn.setAttribute('aria-label', 'Copy code');
   }, 1800);
+});
+
+/* ---------- Voice input (Web Speech API) & read-aloud ---------- */
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognition = null;
+let listening = false;
+let basePromptBeforeVoice = '';
+
+function setListening(on) {
+  listening = on;
+  micBtn.classList.toggle('listening', on);
+  micBtn.title = on ? 'Stop listening' : 'Speak';
+  setStatus(on ? '🎙 Listening... speak now' : '');
+}
+
+function speak(text) {
+  if (!('speechSynthesis' in window)) return;
+  window.speechSynthesis.cancel();
+  const clean = String(text || '').replace(/```[\s\S]*?```/g, ' code block ').replace(/[|*_#`>]/g, '').slice(0, 3000);
+  const utter = new SpeechSynthesisUtterance(clean);
+  utter.rate = 1;
+  window.speechSynthesis.speak(utter);
+}
+
+micBtn.addEventListener('click', () => {
+  if (!SpeechRec) {
+    setStatus('Voice input is not supported in this browser. Try Chrome or Edge.');
+    alert('Voice input requires Chrome or Edge (Web Speech API).');
+    return;
+  }
+  if (listening && recognition) { recognition.stop(); return; }
+
+  recognition = new SpeechRec();
+  recognition.lang = navigator.language || 'en-US';
+  recognition.interimResults = true;
+  recognition.continuous = false;
+  basePromptBeforeVoice = promptInput.value.trim();
+  setListening(true);
+
+  recognition.onresult = (event) => {
+    let transcript = '';
+    for (let i = 0; i < event.results.length; i++) {
+      transcript += event.results[i][0].transcript;
+    }
+    promptInput.value = (basePromptBeforeVoice ? basePromptBeforeVoice + ' ' : '') + transcript.trim();
+    autoResize();
+  };
+  recognition.onerror = (event) => {
+    setListening(false);
+    const msg = event.error === 'not-allowed'
+      ? 'Microphone permission denied. Allow mic in browser settings.'
+      : (event.error === 'no-speech' ? 'No speech detected. Try again.' : 'Voice input failed: ' + event.error);
+    setStatus(msg);
+    if (msg.includes('permission')) alert(msg);
+  };
+  recognition.onend = async () => {
+    if (!listening) return;
+    setListening(false);
+    const text = promptInput.value.trim();
+    if (text && settingAutoSend.checked) {
+      promptInput.value = '';
+      autoResize();
+      await sendChat(text, { uploadName: currentUpload ? currentUpload.name : null });
+    } else if (text) {
+      promptInput.focus();
+    }
+  };
+  try { recognition.start(); }
+  catch (e) { setListening(false); setStatus('Could not start microphone: ' + e.message); }
+});
+
+/* Settings persistence (UI preferences only) */
+try {
+  settingAutoSend.checked = localStorage.getItem('albertAutoSend') === '1';
+  settingTts.checked = localStorage.getItem('albertTts') === '1';
+} catch (_) {}
+settingAutoSend.addEventListener('change', () => {
+  try { localStorage.setItem('albertAutoSend', settingAutoSend.checked ? '1' : '0'); } catch (_) {}
+});
+settingTts.addEventListener('change', () => {
+  try { localStorage.setItem('albertTts', settingTts.checked ? '1' : '0'); } catch (_) {}
+  if (!settingTts.checked && 'speechSynthesis' in window) window.speechSynthesis.cancel();
 });
 
 loadState();

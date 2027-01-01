@@ -1,6 +1,6 @@
 ﻿// Network-first service worker: never caches /api/ (SSE chat, uploads) and always
 // prefers fresh HTML/CSS/JS so UI fixes are never masked by stale cache.
-const CACHE = 'albert-ai-shell-v6';
+const CACHE = 'albert-ai-shell-v7';
 
 self.addEventListener('install', (e) => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));

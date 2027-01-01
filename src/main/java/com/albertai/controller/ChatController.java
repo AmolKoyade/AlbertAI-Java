@@ -1,7 +1,9 @@
 package com.albertai.controller;
 
 import com.albertai.model.ChatMessage;
+import com.albertai.model.Conversation;
 import com.albertai.model.UploadInfo;
+import com.albertai.service.ConversationService;
 import com.albertai.service.DocumentService;
 import com.albertai.service.GroqService;
 import com.albertai.service.ImageGenerationService;
@@ -21,8 +23,6 @@ import java.util.concurrent.Executors;
 @RestController
 @RequestMapping("/api")
 public class ChatController {
-    private static final String SESSION_MESSAGES = "messages";
-    private static final String SESSION_UPLOAD = "activeUpload";
     private static final String SUMMARY_PROMPT = "Summarize the attached document. Give the key points, main findings, and any important numbers or dates in clear bullet points.";
     private static final String IMAGE_PROMPT = "What's in this image? Describe it in detail.";
 
@@ -30,22 +30,64 @@ public class ChatController {
     private final DocumentService documentService;
     private final WebSearchService webSearchService;
     private final ImageGenerationService imageGenerationService;
+    private final ConversationService conversationService;
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
-    public ChatController(GroqService groqService, DocumentService documentService, WebSearchService webSearchService, ImageGenerationService imageGenerationService) {
+    public ChatController(GroqService groqService, DocumentService documentService,
+                          WebSearchService webSearchService, ImageGenerationService imageGenerationService,
+                          ConversationService conversationService) {
         this.groqService = groqService;
         this.documentService = documentService;
         this.webSearchService = webSearchService;
         this.imageGenerationService = imageGenerationService;
+        this.conversationService = conversationService;
     }
 
     @GetMapping("/state")
     public Map<String, Object> state(HttpSession session) {
-        List<ChatMessage> messages = getMessages(session);
-        UploadInfo upload = (UploadInfo) session.getAttribute(SESSION_UPLOAD);
+        return stateFor(conversationService.current(session), session);
+    }
+
+    @GetMapping("/conversations")
+    public Map<String, Object> conversations(HttpSession session) {
+        conversationService.current(session);
         Map<String, Object> resp = new LinkedHashMap<>();
-        resp.put("messages", messages);
-        resp.put("hasUpload", upload != null);
+        resp.put("conversations", conversationService.list(session));
+        resp.put("currentId", conversationService.currentId(session));
+        return resp;
+    }
+
+    @PostMapping("/conversations")
+    public Map<String, Object> newConversation(HttpSession session) {
+        Conversation conv = conversationService.create(session);
+        return stateFor(conv, session);
+    }
+
+    @GetMapping("/conversations/{id}")
+    public ResponseEntity<?> openConversation(@PathVariable String id, HttpSession session) {
+        Conversation conv = conversationService.open(session, id);
+        if (conv == null) return ResponseEntity.status(404).body(Map.of("error", "Chat not found."));
+        return ResponseEntity.ok(stateFor(conv, session));
+    }
+
+    @DeleteMapping("/conversations/{id}")
+    public Map<String, Object> deleteConversation(@PathVariable String id, HttpSession session) {
+        conversationService.delete(session, id);
+        return conversations(session);
+    }
+
+    @PostMapping("/conversations/clear")
+    public Map<String, Object> clearConversations(HttpSession session) {
+        conversationService.clear(session);
+        return conversations(session);
+    }
+
+    private Map<String, Object> stateFor(Conversation conv, HttpSession session) {
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("currentId", conv.getId());
+        resp.put("messages", conv.getMessages());
+        resp.put("hasUpload", conv.getActiveUpload() != null);
+        UploadInfo upload = conv.getActiveUpload();
         if (upload != null) {
             Map<String, Object> u = new LinkedHashMap<>();
             u.put("name", upload.getName());
@@ -57,6 +99,7 @@ public class ChatController {
         resp.put("hasApiKey", groqService.hasApiKey());
         Object username = session.getAttribute("username");
         resp.put("username", username == null ? "" : String.valueOf(username));
+        resp.put("conversations", conversationService.list(session));
         return resp;
     }
 
@@ -64,8 +107,8 @@ public class ChatController {
     public ResponseEntity<?> upload(@RequestParam("file") MultipartFile file, HttpSession session) {
         try {
             UploadInfo info = documentService.process(file);
-            // if upload is image but there is no text, that's fine
-            session.setAttribute(SESSION_UPLOAD, info);
+            Conversation conv = conversationService.current(session);
+            conv.setActiveUpload(info);
             Map<String, Object> u = new LinkedHashMap<>();
             u.put("name", info.getName());
             u.put("size", info.getSize());
@@ -81,28 +124,27 @@ public class ChatController {
 
     @PostMapping("/remove-upload")
     public Map<String, Object> removeUpload(HttpSession session) {
-        session.removeAttribute(SESSION_UPLOAD);
+        conversationService.current(session).setActiveUpload(null);
         return Map.of("ok", true);
     }
 
     @PostMapping("/new-chat")
     public Map<String, Object> newChat(HttpSession session) {
-        session.setAttribute(SESSION_MESSAGES, new ArrayList<ChatMessage>());
-        session.removeAttribute(SESSION_UPLOAD);
-        return Map.of("ok", true);
+        return newConversation(session);
     }
 
     @PostMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter chat(@RequestBody Map<String, Object> body, HttpSession session) {
         SseEmitter emitter = new SseEmitter(0L);
+        Conversation conv = conversationService.current(session);
         executor.execute(() -> {
             try {
                 String prompt = String.valueOf(body.getOrDefault("prompt", "")).trim();
                 boolean summarize = Boolean.TRUE.equals(body.get("summarize"));
-                boolean hasNewUpload = body.get("uploadName") != null; // frontend indicates attached file sent now
+                boolean hasNewUpload = body.get("uploadName") != null;
 
-                List<ChatMessage> messages = getMessages(session);
-                UploadInfo activeUpload = (UploadInfo) session.getAttribute(SESSION_UPLOAD);
+                List<ChatMessage> messages = conv.getMessages();
+                UploadInfo activeUpload = conv.getActiveUpload();
 
                 if (summarize) {
                     if (activeUpload == null || activeUpload.isImage()) {
@@ -114,7 +156,6 @@ public class ChatController {
                 }
 
                 if (prompt.isBlank()) {
-                    // if image attached and no prompt
                     if (activeUpload != null && activeUpload.isImage()) prompt = IMAGE_PROMPT;
                     else if (activeUpload != null) prompt = SUMMARY_PROMPT;
                 }
@@ -125,7 +166,6 @@ public class ChatController {
                     return;
                 }
 
-                // Show user message
                 String displayPrompt = prompt;
                 if (hasNewUpload && activeUpload != null) {
                     displayPrompt = "📎 " + activeUpload.getName() + "\n\n" + prompt;
@@ -134,7 +174,6 @@ public class ChatController {
                 messages.add(userMsg);
                 sendEvent(emitter, "user", displayPrompt);
 
-                // image generation path (only when no active upload)
                 if (activeUpload == null && groqService.isImageRequest(prompt)) {
                     sendEvent(emitter, "status", "Generating image...");
                     try {
@@ -147,14 +186,14 @@ public class ChatController {
                         payload.put("imageBase64", b64);
                         payload.put("caption", result.caption);
                         sendEvent(emitter, "image", toJson(payload));
-                        session.setAttribute(SESSION_MESSAGES, messages);
+                        conversationService.touch(conv);
                         emitter.complete();
                         return;
                     } catch (Exception e) {
                         ChatMessage asst = new ChatMessage("assistant", "Image generation failed: " + e.getMessage());
                         messages.add(asst);
                         sendEvent(emitter, "error", "Image generation failed: " + e.getMessage());
-                        session.setAttribute(SESSION_MESSAGES, messages);
+                        conversationService.touch(conv);
                         emitter.complete();
                         return;
                     }
@@ -163,22 +202,20 @@ public class ChatController {
                 if (!groqService.hasApiKey()) {
                     String msg = "GROQ_API_KEY not found. Set it in PowerShell ($env:GROQ_API_KEY=\"...\") and restart the app.";
                     messages.add(new ChatMessage("assistant", msg));
-                    session.setAttribute(SESSION_MESSAGES, messages);
                     sendEvent(emitter, "error", msg);
+                    conversationService.touch(conv);
                     emitter.complete();
                     return;
                 }
 
-                // Text/vision chat
                 String answer = handleTextChat(prompt, activeUpload, messages, emitter);
 
                 ChatMessage assistantMsg = new ChatMessage("assistant", answer);
                 messages.add(assistantMsg);
-                session.setAttribute(SESSION_MESSAGES, messages);
+                conversationService.touch(conv);
 
-                // Images are one-shot
                 if (activeUpload != null && activeUpload.isImage()) {
-                    session.removeAttribute(SESSION_UPLOAD);
+                    conv.setActiveUpload(null);
                     sendEvent(emitter, "upload_cleared", "true");
                 }
 
@@ -213,7 +250,6 @@ public class ChatController {
             webInfo = webSearchService.getWebContext(prompt);
         }
 
-        // Build history excluding the just-added current user message
         List<ChatMessage> prior = messages.size() > 0 ? messages.subList(0, messages.size() - 1) : Collections.emptyList();
         List<Map<String, Object>> history = groqService.buildTextHistory(prior);
 
@@ -251,7 +287,6 @@ public class ChatController {
                     if (!groqService.isModelNotFound(e)) break;
                 }
             }
-            // fallback to text
             sendEvent(emitter, "status", "Image analysis unavailable; answering without image...");
             List<Map<String, Object>> fallback = new ArrayList<>(history);
             fallback.add(Map.of("role", "user", "content", prompt));
@@ -280,15 +315,6 @@ public class ChatController {
             sendEvent(emitter, "delta", delta);
         });
         return sb.toString();
-    }
-
-    @SuppressWarnings("unchecked")
-    private List<ChatMessage> getMessages(HttpSession session) {
-        Object o = session.getAttribute(SESSION_MESSAGES);
-        if (o instanceof List) return (List<ChatMessage>) o;
-        List<ChatMessage> list = new ArrayList<>();
-        session.setAttribute(SESSION_MESSAGES, list);
-        return list;
     }
 
     private void sendEvent(SseEmitter emitter, String name, String data) {

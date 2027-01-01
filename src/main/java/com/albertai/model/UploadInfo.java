@@ -1,6 +1,8 @@
 package com.albertai.model;
 
-public class UploadInfo {
+import java.io.Serializable;
+
+public class UploadInfo implements Serializable {
     private String name;
     private String contentType;
     private long size;

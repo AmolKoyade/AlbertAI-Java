@@ -1,6 +1,8 @@
 package com.albertai.model;
 
-public class ChatMessage {
+import java.io.Serializable;
+
+public class ChatMessage implements Serializable {
     private String role;      // user | assistant
     private String content;
     private String kind;      // text | image

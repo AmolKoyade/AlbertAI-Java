@@ -11,7 +11,8 @@ Java version of Albert AI with the same UI and functionality as the original Str
 - Document upload + summarize + Q&A (PDF, DOCX, CSV, XML, JSON, TXT, MD)
 - Image upload/vision Q&A (`qwen/qwen3.8-27b`, fallback `qwen/qwen3.6-27b`)
 - Image generation (Hugging Face / Stable Horde / Pollinations fallbacks)
-- Session-based chat history (no database)
+- Session-based chat history with sidebar: multiple chats, search, delete, profile, settings
+- Voice input (browser Web Speech API mic) + optional read-aloud replies
 - Dark responsive UI, installable as a PWA (Android/desktop)
 
 ## Requirements
