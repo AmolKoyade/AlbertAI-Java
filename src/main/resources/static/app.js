@@ -80,6 +80,64 @@ function detectPlainCode(text, addBlock) {
   return out.join('\n');
 }
 
+function inlineFormat(s) {
+  return s.replace(/`([^`]+)`/g, '<code>$1</code>')
+          .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+          .replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+}
+
+const SEPARATOR_ROW = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)+\|?\s*$/;
+
+function splitTableRow(line) {
+  let t = line.trim();
+  if (t.startsWith('|')) t = t.slice(1);
+  if (t.endsWith('|')) t = t.slice(0, -1);
+  return t.split(/(?<!\\)\|/).map(c => c.replace(/\\\|/g, '|'));
+}
+
+function parseTables(text, addBlock) {
+  const lines = text.split('\n');
+  const out = [];
+  let i = 0;
+  while (i < lines.length) {
+    if (lines[i].includes('|') && i + 1 < lines.length && SEPARATOR_ROW.test(lines[i + 1])) {
+      const headers = splitTableRow(lines[i]);
+      const aligns = splitTableRow(lines[i + 1]).map(c => {
+        const t = c.trim();
+        if (t.startsWith(':') && t.endsWith(':')) return 'center';
+        if (t.endsWith(':')) return 'right';
+        if (t.startsWith(':')) return 'left';
+        return '';
+      });
+      const rows = [];
+      let j = i + 2;
+      while (j < lines.length && lines[j].includes('|') && lines[j].trim() !== '' && !SEPARATOR_ROW.test(lines[j])) {
+        rows.push(splitTableRow(lines[j]));
+        j++;
+      }
+      let html = '<div class="table-wrap"><table><thead><tr>';
+      headers.forEach((h, c) => {
+        html += `<th${aligns[c] ? ` style="text-align:${aligns[c]}"` : ''}>${inlineFormat(h.trim())}</th>`;
+      });
+      html += '</tr></thead><tbody>';
+      rows.forEach(r => {
+        html += '<tr>';
+        headers.forEach((_, c) => {
+          html += `<td${aligns[c] ? ` style="text-align:${aligns[c]}"` : ''}>${inlineFormat((r[c] || '').trim())}</td>`;
+        });
+        html += '</tr>';
+      });
+      html += '</tbody></table></div>';
+      out.push(`\u0000CODEBLOCK${addBlock(html)}\u0000`);
+      i = j;
+      continue;
+    }
+    out.push(lines[i]);
+    i++;
+  }
+  return out.join('\n');
+}
+
 function renderMarkdown(text) {
   if (text == null) return '';
   let s = esc(text);
@@ -88,14 +146,12 @@ function renderMarkdown(text) {
   // fenced code -> protected placeholder with header + Copy button
   s = s.replace(/```([A-Za-z0-9_+#.-]*)\s*\n?([\s\S]*?)```/g, (_, lang, code) =>
     `\u0000CODEBLOCK${addBlock(makeCodeBlock(lang || 'code', code))}\u0000`);
+  // markdown tables -> protected placeholder (before code heuristics)
+  s = parseTables(s, addBlock);
   // unfenced / plain code blocks
   s = detectPlainCode(s, addBlock);
-  // inline code
-  s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
-  // bold
-  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  // italic (simple)
-  s = s.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+  // inline code / bold / italic
+  s = inlineFormat(s);
   // headings
   s = s.replace(/^### (.*)$/gm, '<h3>$1</h3>');
   s = s.replace(/^## (.*)$/gm, '<h2>$1</h2>');

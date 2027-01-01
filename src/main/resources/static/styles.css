@@ -136,3 +136,13 @@ button { font-family: inherit; }
 @keyframes copyPop { 0% { transform: scale(1); } 45% { transform: scale(1.08); } 100% { transform: scale(1); } }
 @keyframes checkDraw { to { stroke-dashoffset: 0; } }
 .msg .md .code-block pre { margin: 0; border: none; border-radius: 0; background: transparent; }
+
+/* Markdown tables */
+.msg .md .table-wrap { margin: 12px 0; max-width: 100%; overflow-x: auto; border: 1px solid rgba(77,159,255,0.28); border-radius: 10px; background: rgba(10,16,32,0.75); -webkit-overflow-scrolling: touch; }
+.msg .md table { border-collapse: collapse; width: 100%; min-width: 460px; font-size: 13px; line-height: 1.55; }
+.msg .md th, .msg .md td { padding: 10px 12px; border-bottom: 1px solid rgba(77,159,255,0.12); border-right: 1px solid rgba(77,159,255,0.10); vertical-align: top; text-align: left; }
+.msg .md th:last-child, .msg .md td:last-child { border-right: none; }
+.msg .md tr:last-child td { border-bottom: none; }
+.msg .md thead th { background: rgba(77,159,255,0.10); color: #cfe3ff; font-weight: 600; white-space: nowrap; }
+.msg .md tbody tr:hover { background: rgba(77,159,255,0.04); }
+.msg .md tbody td { color: #d5e2f2; }
