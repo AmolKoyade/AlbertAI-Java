@@ -26,26 +26,70 @@ function esc(s) {
     .replace(/'/g, '&#39;');
 }
 
+const LANG_LINE = /^(java|python|py|javascript|js|typescript|ts|c|cpp|c\+\+|c#|csharp|bash|sh|shell|html|css|sql|json|xml|go|rust|ruby|php|kotlin|swift)$/i;
+const CODE_LINE = /(^\s*(import |package |public |private |protected |class |interface |def |function |const |let |var |#include|#import|using |return |if ?\(|for ?\(|while ?\(|print\(|System\.out|cout ?<<|echo |SELECT |FROM |WHERE )|\/\/|[{};]|=>|\(\)\s*\{)/;
+
+function makeCodeBlock(lang, code) {
+  const clean = String(code || '').replace(/\n$/, '');
+  const label = (lang || 'code').slice(0, 20);
+  return `<div class="code-block">` +
+    `<div class="code-head"><span class="code-lang">${esc(label)}</span>` +
+    `<button type="button" class="copy-btn" title="Copy code" aria-label="Copy code">` +
+    `<svg class="icon-copy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>` +
+    `<svg class="icon-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>` +
+    `<span class="copy-label">Copy</span></button></div>` +
+    `<pre><code>${clean}</code></pre></div>`;
+}
+
+function detectPlainCode(text, addBlock) {
+  const lines = text.split('\n');
+  const out = [];
+  let i = 0;
+  while (i < lines.length) {
+    // Case 1: a language label line (e.g. "java") followed by code lines
+    if (LANG_LINE.test(lines[i].trim()) && i + 1 < lines.length && CODE_LINE.test(lines[i + 1])) {
+      const lang = lines[i].trim();
+      const buf = [];
+      let j = i + 1;
+      while (j < lines.length && (CODE_LINE.test(lines[j]) || lines[j].trim() === '')) {
+        if (lines[j].trim() === '' && (j + 1 >= lines.length || !CODE_LINE.test(lines[j + 1]))) break;
+        buf.push(lines[j]);
+        j++;
+      }
+      while (buf.length && buf[buf.length - 1].trim() === '') buf.pop();
+      if (buf.length) {
+        out.push(`\u0000CODEBLOCK${addBlock(makeCodeBlock(lang, buf.join('\n')))}\u0000`);
+        i = j;
+        continue;
+      }
+    }
+    // Case 2: 2+ consecutive code-like lines with no language label
+    if (CODE_LINE.test(lines[i])) {
+      const buf = [];
+      let j = i;
+      while (j < lines.length && CODE_LINE.test(lines[j])) { buf.push(lines[j]); j++; }
+      if (buf.length >= 2) {
+        out.push(`\u0000CODEBLOCK${addBlock(makeCodeBlock('code', buf.join('\n')))}\u0000`);
+        i = j;
+        continue;
+      }
+    }
+    out.push(lines[i]);
+    i++;
+  }
+  return out.join('\n');
+}
+
 function renderMarkdown(text) {
   if (text == null) return '';
   let s = esc(text);
   const codeBlocks = [];
+  const addBlock = (html) => codeBlocks.push(html) - 1;
   // fenced code -> protected placeholder with header + Copy button
-  s = s.replace(/```([A-Za-z0-9_+#.-]*)\s*\n?([\s\S]*?)```/g, (_, lang, code) => {
-    const clean = code.replace(/\n$/, '');
-    const label = (lang || 'code').slice(0, 20);
-    const idx = codeBlocks.length;
-    codeBlocks.push(
-      `<div class="code-block">` +
-      `<div class="code-head"><span class="code-lang">${esc(label)}</span>` +
-      `<button type="button" class="copy-btn" title="Copy code" aria-label="Copy code">` +
-      `<svg class="icon-copy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>` +
-      `<svg class="icon-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>` +
-      `<span class="copy-label">Copy</span></button></div>` +
-      `<pre><code>${clean}</code></pre></div>`
-    );
-    return `\u0000CODEBLOCK${idx}\u0000`;
-  });
+  s = s.replace(/```([A-Za-z0-9_+#.-]*)\s*\n?([\s\S]*?)```/g, (_, lang, code) =>
+    `\u0000CODEBLOCK${addBlock(makeCodeBlock(lang || 'code', code))}\u0000`);
+  // unfenced / plain code blocks
+  s = detectPlainCode(s, addBlock);
   // inline code
   s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
   // bold
