@@ -9,6 +9,8 @@ const fileInfoEl = document.getElementById('fileInfo');
 const removeFileBtn = document.getElementById('removeFileBtn');
 const summarizeBtn = document.getElementById('summarizeBtn');
 const newChatBtn = document.getElementById('newChatBtn');
+const logoutBtn = document.getElementById('logoutBtn');
+const userBadge = document.getElementById('userBadge');
 const statusLine = document.getElementById('statusLine');
 const chatArea = document.getElementById('chatArea');
 
@@ -132,8 +134,14 @@ function showUpload(upload) {
 
 async function loadState() {
   try {
-    const res = await fetch('/api/state');
+    const res = await fetch('/api/state', { credentials: 'same-origin' });
+    if (res.status === 401) { window.location.replace('/login.html'); return; }
     const data = await res.json();
+    if (data && data.username) {
+      userBadge.textContent = data.username;
+      userBadge.title = 'Signed in as ' + data.username;
+      userBadge.classList.remove('hidden');
+    }
     messagesEl.innerHTML = '';
     (data.messages || []).forEach(m => {
       if (m.kind === 'image' && m.imageBase64) addMessage(m.role, m.content || '', { imageBase64: m.imageBase64, caption: m.caption || '' });
@@ -151,7 +159,8 @@ async function uploadFile(file) {
   fd.append('file', file);
   setStatus('Uploading file...');
   try {
-    const res = await fetch('/api/upload', { method: 'POST', body: fd });
+    const res = await fetch('/api/upload', { method: 'POST', body: fd, credentials: 'same-origin' });
+    if (res.status === 401) { window.location.replace('/login.html'); return null; }
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Upload failed');
     showUpload(data);
@@ -167,19 +176,24 @@ async function uploadFile(file) {
 }
 
 async function removeUpload() {
-  await fetch('/api/remove-upload', { method: 'POST' });
+  await fetch('/api/remove-upload', { method: 'POST', credentials: 'same-origin' });
   showUpload(null);
   setStatus('File removed');
 }
 
 async function newChat() {
-  await fetch('/api/new-chat', { method: 'POST' });
+  await fetch('/api/new-chat', { method: 'POST', credentials: 'same-origin' });
   messagesEl.innerHTML = '';
   showUpload(null);
   setStatus('');
   setEmptyState();
   promptInput.value = '';
   autoResize();
+}
+
+async function logout() {
+  try { await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' }); } catch (_) {}
+  window.location.replace('/login.html');
 }
 
 function autoResize() {
@@ -203,8 +217,11 @@ async function sendChat(prompt, opts = {}) {
     const res = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
       body: JSON.stringify(payload)
     });
+
+    if (res.status === 401) { window.location.replace('/login.html'); return; }
 
     if (!res.ok || !res.body) {
       const err = await res.text();
@@ -286,6 +303,7 @@ fileInput.addEventListener('change', async (e) => {
 
 removeFileBtn.addEventListener('click', async () => { await removeUpload(); });
 newChatBtn.addEventListener('click', async () => { await newChat(); });
+logoutBtn.addEventListener('click', async () => { await logout(); });
 
 summarizeBtn.addEventListener('click', async () => {
   if (!currentUpload || currentUpload.image) return;

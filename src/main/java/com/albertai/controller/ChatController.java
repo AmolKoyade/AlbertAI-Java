@@ -55,6 +55,8 @@ public class ChatController {
             resp.put("upload", u);
         }
         resp.put("hasApiKey", groqService.hasApiKey());
+        Object username = session.getAttribute("username");
+        resp.put("username", username == null ? "" : String.valueOf(username));
         return resp;
     }
 

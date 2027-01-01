@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#0b1120" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <link rel="manifest" href="/manifest.json?v=4" />
+  <link rel="manifest" href="/manifest.json" />
   <link rel="icon" type="image/png" href="/icon-192.png?v=4" />
   <link rel="apple-touch-icon" href="/icon-192.png?v=4" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -30,7 +30,11 @@
         <span class="brand-name">Albert AI</span>
         <span class="status-dot" title="Ready"></span>
       </div>
-      <button id="newChatBtn" class="btn">New Chat</button>
+      <div class="topbar-actions">
+        <div id="userBadge" class="user-badge hidden" title=""></div>
+        <button id="newChatBtn" class="btn">New Chat</button>
+        <button id="logoutBtn" class="btn btn-ghost">Logout</button>
+      </div>
     </header>
 
     <div id="fileChip" class="file-chip hidden">
