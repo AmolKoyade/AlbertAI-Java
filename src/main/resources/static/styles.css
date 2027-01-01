@@ -120,11 +120,19 @@ button { font-family: inherit; }
   .topbar-actions .btn { padding: 8px 10px; }
 }
 
-/* Code blocks with Copy button */
-.msg .md .code-block { margin: 10px 0; border: 1px solid var(--border2); border-radius: 10px; overflow: hidden; background: #0a1020; }
-.msg .md .code-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px 6px 12px; background: rgba(77,159,255,0.07); border-bottom: 1px solid rgba(77,159,255,0.14); }
-.msg .md .code-lang { font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; color: rgba(168,184,208,0.6); }
-.msg .md .copy-btn { background: rgba(77,159,255,0.1); color: #9ccaff; border: 1px solid rgba(77,159,255,0.22); border-radius: 6px; padding: 4px 10px; font-size: 11px; font-weight: 500; cursor: pointer; font-family: inherit; }
-.msg .md .copy-btn:hover { background: rgba(77,159,255,0.2); color: #e2eaf5; }
-.msg .md .copy-btn.copied { color: #4ade80; border-color: rgba(74,222,128,0.35); background: rgba(74,222,128,0.1); }
+/* Code blocks with animated Copy button */
+.msg .md .code-block { margin: 10px 0; border: 1px solid rgba(77,159,255,0.28); border-radius: 10px; overflow: hidden; background: #0a1020; }
+.msg .md .code-head { display: flex; align-items: center; justify-content: space-between; padding: 7px 10px 7px 12px; background: rgba(77,159,255,0.09); border-bottom: 1px solid rgba(77,159,255,0.18); }
+.msg .md .code-lang { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; color: rgba(168,184,208,0.72); }
+.msg .md .copy-btn { display: inline-flex; align-items: center; gap: 6px; background: rgba(77,159,255,0.14); color: #9ccaff; border: 1px solid rgba(77,159,255,0.3); border-radius: 7px; padding: 5px 11px; font-size: 11px; font-weight: 600; cursor: pointer; font-family: inherit; transition: background .2s ease, color .2s ease, border-color .2s ease, transform .18s ease, box-shadow .25s ease; }
+.msg .md .copy-btn:hover { background: rgba(77,159,255,0.24); color: #ffffff; border-color: rgba(77,159,255,0.55); }
+.msg .md .copy-btn:active { transform: scale(0.96); }
+.msg .md .copy-btn .icon-check { display: none; }
+.msg .md .copy-btn .icon-copy { display: block; }
+.msg .md .copy-btn.copied { color: #4ade80; border-color: rgba(74,222,128,0.5); background: rgba(74,222,128,0.14); box-shadow: 0 0 0 3px rgba(74,222,128,0.12); animation: copyPop .45s cubic-bezier(.2,.9,.3,1.2); }
+.msg .md .copy-btn.copied .icon-copy { display: none; }
+.msg .md .copy-btn.copied .icon-check { display: block; stroke-dasharray: 26; stroke-dashoffset: 26; animation: checkDraw .35s .04s ease forwards; }
+.msg .md .copy-btn.failed { color: #f87171; border-color: rgba(248,113,113,0.4); background: rgba(248,113,113,0.1); }
+@keyframes copyPop { 0% { transform: scale(1); } 45% { transform: scale(1.08); } 100% { transform: scale(1); } }
+@keyframes checkDraw { to { stroke-dashoffset: 0; } }
 .msg .md .code-block pre { margin: 0; border: none; border-radius: 0; background: transparent; }

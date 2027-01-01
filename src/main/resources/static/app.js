@@ -38,7 +38,10 @@ function renderMarkdown(text) {
     codeBlocks.push(
       `<div class="code-block">` +
       `<div class="code-head"><span class="code-lang">${esc(label)}</span>` +
-      `<button type="button" class="copy-btn" title="Copy code">Copy</button></div>` +
+      `<button type="button" class="copy-btn" title="Copy code" aria-label="Copy code">` +
+      `<svg class="icon-copy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>` +
+      `<svg class="icon-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>` +
+      `<span class="copy-label">Copy</span></button></div>` +
       `<pre><code>${clean}</code></pre></div>`
     );
     return `\u0000CODEBLOCK${idx}\u0000`;
@@ -365,9 +368,17 @@ messagesEl.addEventListener('click', async (e) => {
   const block = btn.closest('.code-block');
   const code = block ? (block.querySelector('code')?.textContent || '') : '';
   const ok = await copyText(code);
-  btn.textContent = ok ? 'Copied ✓' : 'Failed';
+  const label = btn.querySelector('.copy-label');
   btn.classList.toggle('copied', ok);
-  setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1800);
+  btn.classList.toggle('failed', !ok);
+  if (label) label.textContent = ok ? 'Copied!' : 'Failed';
+  btn.setAttribute('aria-label', ok ? 'Copied' : 'Copy failed');
+  clearTimeout(btn._copyTimer);
+  btn._copyTimer = setTimeout(() => {
+    btn.classList.remove('copied', 'failed');
+    if (label) label.textContent = 'Copy';
+    btn.setAttribute('aria-label', 'Copy code');
+  }, 1800);
 });
 
 loadState();
