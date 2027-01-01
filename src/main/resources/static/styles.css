@@ -119,3 +119,12 @@ button { font-family: inherit; }
   .user-badge { display: none !important; }
   .topbar-actions .btn { padding: 8px 10px; }
 }
+
+/* Code blocks with Copy button */
+.msg .md .code-block { margin: 10px 0; border: 1px solid var(--border2); border-radius: 10px; overflow: hidden; background: #0a1020; }
+.msg .md .code-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px 6px 12px; background: rgba(77,159,255,0.07); border-bottom: 1px solid rgba(77,159,255,0.14); }
+.msg .md .code-lang { font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; color: rgba(168,184,208,0.6); }
+.msg .md .copy-btn { background: rgba(77,159,255,0.1); color: #9ccaff; border: 1px solid rgba(77,159,255,0.22); border-radius: 6px; padding: 4px 10px; font-size: 11px; font-weight: 500; cursor: pointer; font-family: inherit; }
+.msg .md .copy-btn:hover { background: rgba(77,159,255,0.2); color: #e2eaf5; }
+.msg .md .copy-btn.copied { color: #4ade80; border-color: rgba(74,222,128,0.35); background: rgba(74,222,128,0.1); }
+.msg .md .code-block pre { margin: 0; border: none; border-radius: 0; background: transparent; }

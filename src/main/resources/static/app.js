@@ -29,8 +29,20 @@ function esc(s) {
 function renderMarkdown(text) {
   if (text == null) return '';
   let s = esc(text);
-  // fenced code
-  s = s.replace(/```([\s\S]*?)```/g, (_, code) => `<pre><code>${code.trim()}</code></pre>`);
+  const codeBlocks = [];
+  // fenced code -> protected placeholder with header + Copy button
+  s = s.replace(/```([A-Za-z0-9_+#.-]*)\s*\n?([\s\S]*?)```/g, (_, lang, code) => {
+    const clean = code.replace(/\n$/, '');
+    const label = (lang || 'code').slice(0, 20);
+    const idx = codeBlocks.length;
+    codeBlocks.push(
+      `<div class="code-block">` +
+      `<div class="code-head"><span class="code-lang">${esc(label)}</span>` +
+      `<button type="button" class="copy-btn" title="Copy code">Copy</button></div>` +
+      `<pre><code>${clean}</code></pre></div>`
+    );
+    return `\u0000CODEBLOCK${idx}\u0000`;
+  });
   // inline code
   s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
   // bold
@@ -47,10 +59,30 @@ function renderMarkdown(text) {
   s = s.replace(/<\/ul>\s*<ul>/g, '');
   // paragraphs / line breaks
   const blocks = s.split(/\n\n+/).map(b => b.trim()).filter(Boolean).map(b => {
-    if (b.startsWith('<pre>') || b.startsWith('<ul>') || b.startsWith('<h1') || b.startsWith('<h2') || b.startsWith('<h3')) return b;
+    if (/^\u0000CODEBLOCK\d+\u0000$/.test(b) || b.startsWith('<ul>') || b.startsWith('<h1') || b.startsWith('<h2') || b.startsWith('<h3')) return b;
     return `<p>${b.replace(/\n/g, '<br>')}</p>`;
   });
-  return blocks.join('');
+  return blocks.join('').replace(/\u0000CODEBLOCK(\d+)\u0000/g, (_, i) => codeBlocks[Number(i)]);
+}
+
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (_) {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch (_) { return false; }
 }
 
 function scrollToBottom() {
@@ -325,6 +357,18 @@ promptInput.addEventListener('keydown', (e) => {
   }
 });
 promptInput.addEventListener('input', autoResize);
+
+// Event delegation: code blocks are re-rendered while streaming, so listen on the parent.
+messagesEl.addEventListener('click', async (e) => {
+  const btn = e.target.closest('.copy-btn');
+  if (!btn) return;
+  const block = btn.closest('.code-block');
+  const code = block ? (block.querySelector('code')?.textContent || '') : '';
+  const ok = await copyText(code);
+  btn.textContent = ok ? 'Copied ✓' : 'Failed';
+  btn.classList.toggle('copied', ok);
+  setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1800);
+});
 
 loadState();
 autoResize();
